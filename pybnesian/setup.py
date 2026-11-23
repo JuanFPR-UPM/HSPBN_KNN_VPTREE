@@ -412,8 +412,7 @@ with open("README.md", "r", encoding="utf-8") as fh:
 
 
 from pybind11.setup_helpers import ParallelCompile, naive_recompile
-os.environ.setdefault("NPY_NUM_BUILD_JOBS", f"{int(os.environ.get('NPY_NUM_BUILD_JOBS', max(1, os.cpu_count() // 2)))}")
-ParallelCompile("NPY_NUM_BUILD_JOBS", needs_recompile=naive_recompile).install()
+ParallelCompile("NPY_NUM_BUILD_JOBS", needs_recompile=naive_recompile, default=16).install()
 
 
 setup(
