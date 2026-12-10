@@ -1,0 +1,359 @@
+import os
+# Undo conda's overly-conservative -march=nocona
+for var in ("CFLAGS", "CXXFLAGS"):
+    if var in os.environ:
+        os.environ[var] = os.environ[var].replace("-march=nocona", "")
+# Force -O3 (conda sets -O2) and native tuning
+os.environ["CFLAGS"]   = os.environ.get("CFLAGS",   "") + " -O3 -march=native -DNDEBUG"
+os.environ["CXXFLAGS"] = os.environ.get("CXXFLAGS", "") + " -O3 -march=native -DNDEBUG"
+
+from setuptools._distutils import log
+from setuptools import setup, Extension
+from setuptools.command.build_ext import build_ext
+from setuptools.command.build_clib import build_clib
+import subprocess
+import sys
+import setuptools
+
+# Enable ccache for faster compilation
+# os.environ['CC'] = 'ccache gcc'
+# os.environ['CXX'] = 'ccache g++'
+
+__version__ = '0.4.3'
+
+if sys.platform == 'darwin':
+    darwin_opts = ['-stdlib=libc++', '-mmacosx-version-min=10.14']
+else:
+    darwin_opts = []
+
+class CMakeExternalLibrary:
+    def __init__(self, cmake_folder, cmake_flags = []):
+        self.cmake_folder = cmake_folder
+
+        if not isinstance(cmake_flags, list):
+            raise ValueError("cmake_flags must be list of flags.")
+
+        self.cmake_flags = cmake_flags
+
+class Build_CMakeExternalLibrary(build_clib):
+
+    def build_libraries(self, libraries):
+        ordinary_libs = []
+        cmake_libs = []
+        for lib in libraries:
+            name, build_info = lib
+            cmake_config = build_info.get('cmake_config')
+            if cmake_config is None:
+                ordinary_libs.append(lib)
+            else:
+                cmake_libs.append(lib)
+
+        if ordinary_libs:
+            super().build_libraries(ordinary_libs)
+
+        for lib in cmake_libs:
+            name = lib[0]
+            cmake_config = lib[1].get('cmake_config')
+
+            build_directory = os.path.join(self.build_temp, 'build', name)
+            install_directory = os.path.join(self.build_temp, name)
+
+            if not os.path.exists(build_directory):
+                os.makedirs(build_directory)
+
+            if not os.path.exists(install_directory):
+                os.makedirs(install_directory)
+
+            log.info("building CMake '%s' library", name)
+
+            # The next command should work:
+            # However, the -B flag is only available from CMake 3.13:
+            # https://cmake.org/cmake/help/v3.13/manual/cmake.1.html#options
+            ###############################################################
+            # subprocess.check_call(
+            #     ["cmake", "-B" + build_directory, "-DCMAKE_INSTALL_PREFIX=" + install_directory] +
+            #     cmake_config.cmake_flags + [cmake_config.cmake_folder]
+            # )
+            ###############################################################
+
+            # We can support older CMake versions by changing the current directory to the build directory
+            current_dir = os.getcwd()
+            os.chdir(build_directory)
+            # Run CMake
+            subprocess.check_call(
+                ["cmake",
+                 "-DCMAKE_BUILD_TYPE=Release",
+                 "-DCMAKE_INSTALL_PREFIX=" + os.path.relpath(install_directory, build_directory)] +
+                cmake_config.cmake_flags + [os.path.join(current_dir, cmake_config.cmake_folder)]
+            )
+            os.chdir(current_dir)
+
+            # Run make && make install (this command should be multi-platform (Unix, Windows).
+            subprocess.check_call(
+                ["cmake", "--build", build_directory, "--target", "install", "--config", "Release"]
+            )
+
+            # Copy the libraries to self.build_clib
+            for name in os.listdir(install_directory):
+                # The lib folder can be "lib" or "lib64"
+                if "lib" in name:
+                    lib_folder = os.path.join(install_directory, name)
+                    break
+
+            libraries = [f for f in os.listdir(lib_folder) if os.path.isfile(os.path.join(lib_folder, f))]
+
+            import shutil
+            for lf in libraries:
+                # Copy all the files to self.build_clib
+                shutil.copy(os.path.join(lib_folder, lf), os.path.join(self.build_clib, lf))
+
+ext_modules = [
+    Extension(
+        'pybnesian.__init__',
+        [
+         'pybnesian/lib.cpp',
+         'pybnesian/pybindings/pybindings_learning/pybindings_independences.cpp',
+         'pybnesian/pybindings/pybindings_learning/pybindings_learning.cpp',
+         'pybnesian/factors/discrete/discrete_indices.cpp',
+         'pybnesian/dataset/dataset.cpp',
+         'pybnesian/util/bit_util.cpp',
+         'pybnesian/vptree/vptree.cpp',
+         'pybnesian/learning/independences/hybrid/mixed_knncmi.cpp',
+         ],
+        language='c++',
+        define_macros=[("VERSION_INFO", __version__)]
+    ),
+]
+
+# As of Python 3.6, CCompiler has a `has_flag` method.
+# cf http://bugs.python.org/issue26689
+def has_flag(compiler, flagname):
+    """Return a boolean indicating whether a flag name is supported on
+    the specified compiler.
+    """
+    import tempfile
+    with tempfile.NamedTemporaryFile('w', suffix='.cpp') as f:
+        f.write('int main (int argc, char **argv) { return 0; }')
+        try:
+            compiler.compile([f.name], extra_postargs=[flagname])
+        except Exception:
+            return False
+    return True
+
+class BuildExt(build_ext):
+    """A custom build extension for adding compiler-specific options."""
+
+    def create_options(self):
+        import pyarrow as pa
+        import numpy as np
+
+        c_opts = {
+            'msvc': ['/EHsc', "/std:c++20", "/Zc:__cplusplus", "/experimental:external", "/external:W0",
+                    "/external:I" + pa.get_include(),
+                    "/external:I" + np.get_include(),
+                    "/external:Ilib\\eigen-3.4.1",
+                    "/external:Ilib\\boost",
+                    "-DNOGDI"],
+            'unix': ["-std=c++20",
+                    "-isystem" + pa.get_include(),
+                    "-isystem" + np.get_include(),
+                    "-isystemlib/eigen-3.4.1",
+                    "-isystemlib/boost",
+                    ]
+        }
+
+        l_opts = {
+            'msvc': [],
+            'unix': [],
+        }
+
+        if sys.platform == 'darwin':
+            c_opts['unix'].extend(darwin_opts)
+
+            l_opts['unix'].extend(darwin_opts)
+
+        return (c_opts, l_opts)
+
+    def path_to_build_folder(self):
+        """Returns the name of a distutils build directory"""
+        return os.path.join(self.build_lib, 'pybnesian')
+
+    # Include libraries from https://stackoverflow.com/questions/54117786/add-numpy-get-include-argument-to-setuptools-without-preinstalled-numpy
+    def finalize_options(self):
+        import pybind11
+        import pyarrow as pa
+        build_ext.finalize_options(self)
+
+        if not hasattr(self, 'include_dirs'):
+            self.include_dirs = []
+        self.include_dirs.append("pybnesian/")
+        self.include_dirs.append(pybind11.get_include())
+
+        if not hasattr(self, 'libraries'):
+            self.libraries = []
+        self.libraries.extend(pa.get_libraries())
+        self.libraries.append("gomp")
+
+        if not hasattr(self, 'library_dirs'):
+            self.library_dirs = []
+        self.library_dirs.extend(pa.get_library_dirs())
+
+        if not hasattr(self, 'rpath'):
+            self.rpath = []
+
+        if sys.platform == "linux":
+            # Use relative RPATH to support out-of-source builds, i.e. pip install .
+            # Check https://man7.org/linux/man-pages/man8/ld.so.8.html for the $ORIGIN syntax
+            self.rpath.append("$ORIGIN/../pyarrow")
+
+            # Use absolute path so auditwheel and develop builds can find pyarrow.
+            self.rpath.extend(pa.get_library_dirs())
+
+    def create_symlinks(self):
+        import pyarrow as pa
+        pa.create_library_symlinks()
+
+    def create_clang_tidy_compilation_db(self, extensions):
+        db = "[{}\n]"
+        template = """
+        {{
+            "directory": "{0}",
+            "file": "{1}",
+            "output": "{2}",
+            "arguments": ["/usr/lib/llvm-11/bin/clang", "-xc++", "{1}", "-Wno-unused-result", "-Wsign-compare", "-D", "NDEBUG", "-g", "-fwrapv", "-O2", "-Wall", "-g", "-fstack-protector-strong", "-Wformat", "-Werror=format-security", "-g", "-fwrapv", "-O2", "-g", "-fstack-protector-strong", "-Wformat", "-Werror=format-security", "-Wdate-time", "-D", "_FORTIFY_SOURCE=2", "-fPIC", "-D", "VERSION_INFO={3}", "-I", "{4}", "-I", "pybnesian/", "-I", "{5}", "-c", "-o", "{6}", "-std=c++20", "-isystem", "{6}", "-isystem", "{7}", "-isystem", "lib/eigen-3.4.1", "-isystem", "-isystem", "lib/boost", "-D", "-fdiagnostics-color=always", "-Wall", "-Wextra", "-fvisibility=hidden", "--target=x86_64-pc-linux-gnu"]
+        }}"""
+        conf_files = []
+
+        import pathlib
+        import sysconfig
+        import pybind11
+        import pyarrow as pa
+        import numpy as np
+
+        py_include = sysconfig.get_path('include')
+        pybind_include = pybind11.get_include()
+        pyarrow_include = pa.get_include()
+        numpy_include = np.get_include()
+
+        for ext in extensions:
+            for s in ext.sources:
+                p = pathlib.Path(s)
+                relative_path = pathlib.Path(*p.parts[1:-1])
+
+                new_file = pathlib.Path(os.path.splitext(p.parts[-1])[0] + ".o")
+
+                output = pathlib.Path(self.path_to_build_folder(), relative_path, new_file)
+                conf_files.append(
+                    template.format(os.getcwd(), s, str(output), __version__, py_include, pybind_include,
+                                    pyarrow_include, numpy_include)
+                )
+
+        json = db.format(','.join(conf_files))
+
+        with open('compile_commands.json', 'w') as f:
+            f.write(json)
+
+    def check_pyarrow_abi(self):
+        import pyarrow as pa
+        libarrow = pa.get_library_dirs()[0]+"/libarrow.so"
+        self.cxx11 = int(not (os.system("nm -a " + libarrow + "| grep _ZNK5arrow6Status8ToStringB5cxx11Ev >/dev/null")))
+
+
+    def build_extensions(self):
+        import pyarrow as pa
+
+        self.create_symlinks()
+        self.check_pyarrow_abi()
+
+        ct = self.compiler.compiler_type
+
+        c_opts, l_opts = self.create_options()
+
+        opts = c_opts.get(ct, [])
+        link_opts = l_opts.get(ct, [])
+
+        # Include this because the name mangling affects to find the pyarrow functions.
+        opts.append("-D_GLIBCXX_USE_CXX11_ABI="+str(self.cxx11))
+
+        for ext in self.extensions:
+            ext.define_macros.append(("PYARROW_VERSION_INFO", pa.__version__))
+
+        # # The compiled extension depends on a specific version of pyarrow.
+        self.distribution.install_requires = ['pybind11>=2.6', 'pyarrow=='+pa.__version__, "numpy"],
+
+        # Activate debug mode.
+        # opts.append("-UNDEBUG")
+        # opts.append("-DDEBUG")
+
+        opts.append("-fopenmp")
+        opts.append("-fpermissive")
+        # This reduces the binary size because it removes the debug symbols. Check strip command to create release builds.
+        opts.append("-g0")
+        # opts.append("-g")
+        if ct == 'unix':
+            opts.append("-fdiagnostics-color=always")
+            opts.append("-Wall")
+            opts.append("-Wextra")
+            if has_flag(self.compiler, '-fvisibility=hidden'):
+                opts.append('-fvisibility=hidden')
+            opts.append("-O3")
+            opts.append("-DNDEBUG")
+            opts.append("-march=native")
+            opts.append("-mtune=native")
+
+        for ext in self.extensions:
+            ext.extra_compile_args.extend(opts)
+            ext.extra_link_args.extend(link_opts)
+            ext.extra_compile_args.append("-O3")
+            ext.extra_compile_args.append("-march=native")
+            ext.extra_compile_args.append("-DNDEBUG")
+
+        # https://stackoverflow.com/questions/37752901/dylib-built-on-ci-cant-be-loaded
+        # Create the RPATH for MacOSX
+        if sys.platform == "darwin":
+            for ext in self.extensions:
+                ext.extra_link_args.append("-Wl,-rpath,@loader_path/../pyarrow")
+                ext.extra_link_args.append("-Wl,-rpath," + pa.get_library_dirs()[0])
+
+        build_ext.build_extensions(self)
+
+        # Copy the pyarrow dlls because Windows do not have the concept of RPATH.
+        if sys.platform == "win32":
+            for lib in pa.get_libraries():
+                import shutil
+                shutil.copyfile(pa.get_library_dirs()[0] + '/' + lib + '.dll',
+                                self.path_to_build_folder() + '/' + lib + '.dll')
+
+
+with open("README.md", "r", encoding="utf-8") as fh:
+    long_description = fh.read()
+
+
+from pybind11.setup_helpers import ParallelCompile, naive_recompile
+ParallelCompile("NPY_NUM_BUILD_JOBS", needs_recompile=naive_recompile, default=os.cpu_count(), max=8).install()
+
+
+setup(
+    name='pybnesian',
+    version=__version__,
+    author='David Atienza',
+    author_email='datienza@fi.upm.es',
+    url='https://github.com/davenza/PyBNesian',
+    description='PyBNesian is a Python package that implements Bayesian networks. PyBNesian allows extending its'
+                'functionality using Python code, so new research can be easily developed.',
+    long_description=long_description,
+    long_description_content_type="text/markdown",
+    classifiers=[
+        "Programming Language :: Python :: 3",
+        "Programming Language :: C++",
+        "License :: OSI Approved :: MIT License",
+        "Operating System :: OS Independent",
+        "Topic :: Scientific/Engineering :: Artificial Intelligence"
+    ],
+    packages=['pybnesian'],
+    ext_modules=ext_modules,
+    install_requires=['pybind11>=2.6', 'pyarrow>=3.0', "numpy"],
+    cmdclass={'build_clib': Build_CMakeExternalLibrary, 'build_ext': BuildExt},
+    license="MIT",
+    zip_safe=False,
+)

@@ -9,6 +9,7 @@ __pycache__/
 # Distribution / packaging
 .Python
 pybnesian/build/
+debloated_pybnesian/build/
 develop-eggs/
 pybnesian/dist/
 downloads/
@@ -22,9 +23,11 @@ var/
 wheels/
 share/python-wheels/
 pybnesian/*.egg-info/
+debloated_pybnesian/*.egg-info/
 pybnesian/.installed.cfg
 pybnesian/*.egg
 pybnesian/MANIFEST*
+debloated_pybnesian/MANIFEST*
 
 # PyInstaller
 #  Usually these files are written by a python script from a template
@@ -152,6 +155,7 @@ docs/source/_build
 
 pybnesian/sandbox
 pybnesian/tmp
+debloated_pybnesian/tmp
 pybnesian/.vscode
 
 .vscode

@@ -10,11 +10,11 @@ Additionally, it contains the implementation of ${k}\text{NNCIT}$: a non-paramet
 
 ## If you are only going to use ${k}\text{NNCIT}$
 
-For this you only need to compile from scratch the PyBNesian module provided in this repository. Detailed instructions can be found on its [README.md](/pybnesian/README.md). After installing the "Build from source dependencies" (Python >= 3.6, C++17 compatible compiler & CMake), you have to run:
+For this you only need to compile from scratch the edited PyBNesian module provided in this repository under ./debloated_pybnesian/. After installing the  dependencies (Python >= 3.6, C++17 compatible compiler & CMake), you have to run:
 
 ```
 git clone https://github.com/JuanFPR-UPM/HSPBN_KNN_VPTREE
-cd pybnesian
+cd debloated_pybnesian
 python setup.py install
 ```
 
@@ -37,8 +37,8 @@ Y = rng.uniform(X, X + 2.0)
 Z_cont = rng.standard_normal((num_samples, 1))
 Z_disc = np.zeros((num_samples, 2), dtype=int)
 for d in range(2):
-    probs = rng.dirichlet(np.ones(num_categories))
-    Z_disc[:, d] = rng.choice(num_categories, size=num_samples, p=probs)
+    probs = rng.dirichlet(np.ones(2))
+    Z_disc[:, d] = rng.choice(2, size=num_samples, p=probs)
 
 df = pd.DataFrame([X, Y] + Z_cont.T.tolist() + Z_disc.T.tolist()).T
 for i in range(len(df.columns)):
@@ -53,13 +53,14 @@ z = [str(x) for x in df.columns[2:]]
 ci_test = MixedKMutualInformation(df=df, k=num_samples//10, scaling="normalized_rank", adaptive_k=True, shuffle_neighbors=5, samples=m_perm, gamma_approx=True, seed=42)
 
 print("Unconditional MI")
-print(ci_test.mi(x, y))
+print(f"{ci_test.mi(x, y):.2f}")
 print("Conditional MI")
-print(ci_test.mi(x, y, z))
+print(f"{ci_test.mi(x, y, z):.2f}")
+# Both p-values should reject H0 since Z does not add any information
 print("Unconditional independence test p-value")
-print(ci_test.pvalue(x, y))
+print(f"{ci_test.pvalue(x, y):.2f}")
 print("Conditional independence test p-value")
-print(ci_test.pvalue(x, y, z))
+print(f"{ci_test.pvalue(x, y, z):.2f}")
 
 ```
 ### Hyper-parameters
@@ -82,7 +83,7 @@ print(ci_test.pvalue(x, y, z))
 
 The experiments involve several libraries that may have conflicting dependencies between them. The following steps should ease their installation.
 
-* For ${k}\text{NNCIT}$ (Python/C++) -> PyBNesian - Install as explained above.
+* For ${k}\text{NNCIT}$ (Python/C++) -> PyBNesian - Detailed instructions can be found on its [README.md](/pybnesian/README.md). The installation process is the same as for the standalone ${k}\text{NNCIT}$ setup above, just ensure you are in the ./pybnesian/ directory.
 * For DGCIT [3] (Java) -> Py-Tetrad 0.1.2 - Need to install JDK-25 and JPype1. More info in their [repository](https://github.com/cmu-phil/py-tetrad/tree/56dd9ec5e0e97230ed037f2c61dd9364e978197a).
 ```python
 pip install JPype1
