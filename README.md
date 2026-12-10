@@ -13,6 +13,7 @@ Additionally, it contains the implementation of ${k}\text{NNCIT}$: a non-paramet
 For this you only need to compile from scratch the edited PyBNesian module provided in this repository under ./debloated_pybnesian/. After installing the  dependencies (Python >= 3.6, C++17 compatible compiler & CMake), you have to run:
 
 ```
+pip install pybind11 pyarrow
 git clone https://github.com/JuanFPR-UPM/HSPBN_KNN_VPTREE
 cd debloated_pybnesian
 python setup.py install
