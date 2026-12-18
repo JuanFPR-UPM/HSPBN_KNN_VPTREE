@@ -4,11 +4,27 @@ This repository contains the code and experiments for the paper:
 
 "*Constraint-based learning of hybrid semi-parametric Bayesian networks*",
 
-which is currently under review at [Information Sciences (Elsevier)](https://track.authorhub.elsevier.com/?uuid=3faa3927-e6ec-4e92-bef1-7404a47eb2b3).
+published in [Information Sciences (Elsevier)](https://doi.org/10.1016/j.ins.2026.124589).
 
-Additionally, it contains the implementation of ${k}\text{NNCIT}$: a non-parametric permutation test of conditional independence based on $\text{MS}_{0\text{-}\mathcal{\infty}}$ [1], and accelerated with VP-trees [2] and moment matching.
+Additionally, it contains the implementation of kNNCIT: a non-parametric permutation test of conditional independence based on [1], and accelerated with VP-trees [2] and moment matching.
 
-## If you are only going to use ${k}\text{NNCIT}$
+### Citation
+
+If you find this code or work useful in your research, please consider citing:
+
+```bibtex
+@article{FdezDelPozoRomero2027knnVPtree,
+  title   = {Constraint-based learning of hybrid semi-parametric Bayesian networks},
+  author  = {FernándezDelPozo-Romero, Juan and Bielza, Concha and Larrañaga, Pedro},
+  journal = {Information Sciences},
+  year    = {2027},
+  volume  = {769},
+  pages   = {124589},
+  doi     = {10.1016/j.ins.2026.124589}
+}
+```
+
+## If you are only going to use kNNCIT
 
 For this you only need to compile from scratch the edited PyBNesian module provided in this repository under ./debloated_pybnesian/. After installing the  dependencies (Python >= 3.6, C++17 compatible compiler & CMake), you have to run:
 
@@ -84,7 +100,7 @@ print(f"{ci_test.pvalue(x, y, z):.2f}")
 
 The experiments involve several libraries that may have conflicting dependencies between them. The following steps should ease their installation.
 
-* For ${k}\text{NNCIT}$ (Python/C++) -> PyBNesian - Detailed instructions can be found on its [README.md](/pybnesian/README.md). The installation process is the same as for the standalone ${k}\text{NNCIT}$ setup above, just ensure you are in the ./pybnesian/ directory.
+* For kNNCIT (Python/C++) -> PyBNesian - Detailed instructions can be found on its [README.md](/pybnesian/README.md). The installation process is the same as for the standalone kNNCIT setup above, just ensure you are in the ./pybnesian/ directory.
 * For DGCIT [3] (Java) -> Py-Tetrad 0.1.2 - Need to install JDK-25 and JPype1. More info in their [repository](https://github.com/cmu-phil/py-tetrad/tree/56dd9ec5e0e97230ed037f2c61dd9364e978197a).
 ```python
 pip install JPype1
@@ -110,7 +126,7 @@ install.packages("momentchi2")
 cd external/AAAI2022_HCM/
 pip install requirements.txt
 ```
-* For the original $\text{MS}_{0\text{-}\mathcal{\infty}}$ implementation [1] (Python) -> Essential files and dependencies in ./external/cmiknnmixed/, install as explained in their [README.md](external/cmiknnmixed/README.md).
+* For the original estimator implementation [1] (Python) -> Essential files and dependencies in ./external/cmiknnmixed/, install as explained in their [README.md](external/cmiknnmixed/README.md).
 Note that this newer version of the estimator was retrieved from their Python library [Tigramite](https://github.com/jakobrunge/tigramite/blob/0d0c321bddfde5832fc97b8a21ae7bc2220a652d/tigramite/independence_tests/cmiknn_mixed.py). Original repository [here](https://github.com/oanaipopescu/cmiknnmixed).
 ```python
 cd external/cmiknnmixed/
@@ -126,7 +142,7 @@ pip install numpy pandas scikit-learn scipy torch==1.12 pytorch-lightning==1.5.3
 install.packages("CCI")
 ```
 
-* For aHist $\chi^{2}$ [9] (R) -> Essential files and dependencies in ./external/CMI-adaptive-hist/. Original repository [here](https://github.com/ylincen/CMI-adaptive-hist).
+* For aHist [9] (R) -> Essential files and dependencies in ./external/CMI-adaptive-hist/. Original repository [here](https://github.com/ylincen/CMI-adaptive-hist).
 ```r
 install.packages(c("MASS","dplyr"))
 install.packages(
